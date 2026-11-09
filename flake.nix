@@ -4,6 +4,10 @@
       url = "github:numtide/devshell";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    flake-compat = {
+      url = "github:NixOS/flake-compat";
+      flake = false;
+    };
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
@@ -86,6 +90,8 @@
               # Defaults to rage (pkgs.rage). We only guarantee compatibility for
               # pkgs.age and pkgs.rage.
               agePackage ? (p: p.rage),
+              # Additional decryption arguments, escaped individually (no shell expansion).
+              extraDecryptionArgs ? [ ],
               # The systems to generate apps for
               systems ? [
                 "x86_64-linux"
@@ -114,7 +120,7 @@
                       ;
                     inherit (pkgs') lib;
                   };
-                  inherit userFlake agePackage;
+                  inherit userFlake agePackage extraDecryptionArgs;
                   pkgs = pkgs';
                 }
               )
@@ -135,6 +141,14 @@
             devshell.startup.pre-commit.text = config.pre-commit.installationScript;
           };
 
+          checks.required-system-features = import ./tests/required-system-features.nix {
+            inherit pkgs;
+          };
+          checks.age-plugin-platforms = import ./tests/age-plugin-platforms.nix {
+            inherit pkgs;
+            inherit (inputs) nixpkgs;
+          };
+
           pre-commit.settings.hooks.treefmt.enable = true;
           treefmt = {
             projectRootFile = "flake.nix";
@@ -144,6 +158,12 @@
               nixfmt.enable = true;
               rustfmt.enable = true;
             };
+          };
+
+          checks.extra-decryption-args = import ./tests/extra-decryption-args.nix {
+            inherit pkgs;
+            inherit (inputs) flake-parts;
+            agenix-rekey = inputs.self;
           };
 
           packages.default = pkgs.callPackage ./nix/package.nix {

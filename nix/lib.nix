@@ -3,6 +3,7 @@
   pkgs,
   nodes,
   agePackage,
+  extraDecryptionArgs ? [ ],
   ...
 }:
 let
@@ -12,6 +13,7 @@ let
     concatMapStrings
     concatStringsSep
     escapeShellArg
+    escapeShellArgs
     filter
     getExe
     hasPrefix
@@ -25,7 +27,12 @@ let
 
   # Collect rekeying options from all hosts
   mergeArray = f: unique (concatLists (mapAttrsToList (_: f) nodes));
-  mergedAgePlugins = mergeArray (x: x.config.age.rekey.agePlugins or [ ]);
+  mergedAgePlugins = filter (
+    # A cross-compiled plugin's system is its build platform, not where it runs.
+    p:
+    (p.stdenv.hostPlatform.system or (p.system or pkgs.stdenv.hostPlatform.system))
+    == pkgs.stdenv.hostPlatform.system
+  ) (mergeArray (x: x.config.age.rekey.agePlugins or [ ]));
   mergedMasterIdentities = mergeArray (x: x.config.age.rekey.masterIdentities or [ ]);
   mergedExtraEncryptionPubkeys = mergeArray (x: x.config.age.rekey.extraEncryptionPubkeys or [ ]);
   mergedSecrets = mergeArray (
@@ -169,6 +176,10 @@ let
       if [[ "$1" == "encrypt" ]]; then
         ${envPath} ${ageProgram} -e "''${masterIdentityArgs[@]}" ${extraEncryptionPubkeyArgs} "''${@:2}"
       else
+        # Extra decryption arguments are literal, not shell expressions.
+        # Keep the mode in $1 and forward the extra arguments through "$@".
+        # shellcheck disable=SC2016
+        set -- "$1" ${escapeShellArgs extraDecryptionArgs} "''${@:2}"
         # Prepend primary key argument before all others to it gets the first attempt at decrypting.
         if [[ -n "''${AGENIX_REKEY_PRIMARY_IDENTITY:-}" ]] && [[ "''${AGENIX_REKEY_PRIMARY_IDENTITY_ONLY:-}" == true ]]; then
           ${envPath} ${ageProgram} -d "''${primaryIdentityArgs[@]}" "''${@:2}"
