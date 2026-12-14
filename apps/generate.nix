@@ -123,7 +123,8 @@ let
         1 # Have at least one entry
         ${concatStringsSep "\n" (
           flip mapListOrAttrValues contextSecret.secret.generator.dependencies (
-            dep: "\"$(${pkgs.coreutils}/bin/stat -c %Y ${escapeShellArg (relativeToFlake dep.rekeyFile)} 2>/dev/null || echo 1)\""
+            dep:
+            "\"$(${pkgs.coreutils}/bin/stat -c %Y ${escapeShellArg (relativeToFlake dep.rekeyFile)} 2>/dev/null || echo 1)\""
           )
         )}
       )
