@@ -135,14 +135,12 @@ let
         echo "[1;32m  Generating[m [34m"${escapeShellArg contextSecret.sourceFile}"[m [90m("${concatStringsSep "', '" (map escapeShellArg contextSecret.defs)}")[m"
         mkdir -p "$(dirname ${escapeShellArg contextSecret.sourceFile})"
 
-        {
-          ( ${contextSecret.script} ) || {
-            rc="$?"
-            exec 1>&-
-            die "Generator exited with status $rc."
-          }
-        } | ${ageMasterEncrypt} -o ${escapeShellArg contextSecret.sourceFile} \
-          || die "Failed to generate or encrypt secret."
+        # Don't pipe into age, since a generator's `decrypt` and age can't
+        # both use a hardware master identity at once (e.g. fido2prf)
+        ( ${contextSecret.script} ) >"$CLEARTEXT_FILE" \
+          || die "Generator exited with status $?."
+        ${ageMasterEncrypt} -o ${escapeShellArg contextSecret.sourceFile} "$CLEARTEXT_FILE" \
+          || die "Failed to encrypt secret."
 
         if [[ "$ADD_TO_GIT" == true ]]; then
           git add ${escapeShellArg contextSecret.sourceFile} \
@@ -178,6 +176,10 @@ let
 in
 pkgs.writeShellScriptBin "agenix-generate" ''
   set -euo pipefail
+
+  # Holds each generator's output until it's encrypted
+  CLEARTEXT_FILE=$(${pkgs.coreutils}/bin/mktemp)
+  trap 'rm -f "$CLEARTEXT_FILE"' EXIT
 
   function die() { echo "[1;31merror:[m $*" >&2; exit 1; }
   function show_help() {
